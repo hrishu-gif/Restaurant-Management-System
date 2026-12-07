@@ -2,466 +2,113 @@
 #include <vector>
 #include <string>
 #include <stdexcept>
-#include <iomanip>
-#include <sstream>
-#include <limits>
-
 using namespace std;
 
-// Convert HH:MM time into minutes
-int convertTime(string time) {
-    int hour, minute;
-    char colon;
-
-    stringstream ss(time);
-
-    if (!(ss >> hour >> colon >> minute) ||
-        colon != ':' || hour < 0 || hour > 23 ||
-        minute < 0 || minute > 59) {
-        throw invalid_argument("Invalid time format!");
-    }
-
-    return hour * 60 + minute;
+// Asks for a number again and again until the user types a valid one
+double getNum(string msg) {
+    double x; cout << msg;
+    while (!(cin >> x)) { cin.clear(); cin.ignore(1000, '\n'); cout << "Enter a number: "; }
+    return x;
 }
-
-// TABLE CLASS 
-class Table {
-public:
-    int tableNumber;
-    int capacity;
-
-    Table(int number, int seats) {
-        tableNumber = number;
-        capacity = seats;
-    }
-};
-
-//  RESERVATION CLASS 
-
-class Reservation {
-public:
-    int tableNumber;
-    string customerName;
-    int partySize;
-    int startTime;
-    int endTime;
-
-    Reservation(int table, string name, int people,
-                int start, int end) {
-
-        if (people <= 0)
-            throw invalid_argument("Party size must be positive!");
-
-        if (start >= end)
-            throw invalid_argument("Invalid reservation time!");
-
-        tableNumber = table;
-        customerName = name;
-        partySize = people;
-        startTime = start;
-        endTime = end;
-    }
-
-    void display() const {
-        cout << left << setw(12) << tableNumber
-             << setw(20) << customerName
-             << setw(12) << partySize << endl;
-    }
-};
-
-//  BILL CLASS
+int getInt(string msg) { return getNum(msg); }
 
 class Bill {
-private:
-    double subtotal;
-    double serviceCharge;
+    double subtotal, charge;                 // private: hidden from outside
     vector<string> items;
-
 public:
-
-    // Default constructor
-    Bill() {
-        subtotal = 0;
-        serviceCharge = 10.0;
+    Bill(double s = 0, double c = 10) { subtotal = s; charge = c; }   // constructor
+    Bill* addItem(string name, double price) {
+        if (price < 0) throw invalid_argument("Price cannot be negative!");
+        items.push_back(name); subtotal += price;
+        return this;                         // "this" = the current bill
     }
-
-    // Parameterized constructor
-    Bill(double amount, double charge = 10.0) {
-        if (amount < 0 || charge < 0)
-            throw invalid_argument("Invalid bill amount!");
-
-        subtotal = amount;
-        serviceCharge = charge;
+    double total() { return subtotal + subtotal * charge / 100; }
+    void show() {
+        cout << "\n--- BILL ---\n";
+        for (string i : items) cout << i << endl;
+        cout << "Subtotal: " << subtotal << "\nService charge: " << charge << "%\nTotal: Rs. " << total() << endl;
     }
-
-    // Add item using this pointer
-    Bill* addItem(string item, double price) {
-        if (price < 0)
-            throw invalid_argument("Invalid item price!");
-
-        items.push_back(item);
-        subtotal += price;
-
-        return this;
+    Bill operator+(Bill o) {                 // bill1 + bill2 = merge
+        Bill r(subtotal + o.subtotal, charge);
+        r.items = items;
+        for (string i : o.items) r.items.push_back(i);
+        return r;
     }
-
-    double getTotal() const {
-        return subtotal + (subtotal * serviceCharge / 100);
-    }
-
-    void display() const {
-        cout << "\n---------- BILL ----------\n";
-
-        for (const string& item : items) {
-            cout << item << endl;
-        }
-
-        cout << fixed << setprecision(2);
-        cout << "Subtotal: Rs. " << subtotal << endl;
-        cout << "Service Charge: "
-             << serviceCharge << "%\n";
-
-        cout << "Total: Rs. " << getTotal() << endl;
-    }
-
-    // Overload + operator to merge bills
-    Bill operator+(const Bill& other) const {
-        Bill result(subtotal + other.subtotal,
-                    serviceCharge);
-
-        result.items = items;
-
-        for (const string& item : other.items) {
-            result.items.push_back(item);
-        }
-
-        return result;
-    }
-
-    // Overload / operator to split bills
-    Bill operator/(int diners) const {
-        if (diners <= 0)
-            throw invalid_argument("Invalid party size!");
-
-        Bill result(subtotal / diners, serviceCharge);
-        return result;
+    Bill operator/(int n) {                  // bill / 3 = split
+        if (n <= 0) throw invalid_argument("People must be more than 0!");
+        return Bill(subtotal / n, charge);
     }
 };
 
-//  ORDER CLASS 
+struct Reservation { int table; string name; int people, start, end; };
 
-class Order {
+class Restaurant {
 public:
-    int tableNumber;
-    Bill bill;
+    int seats[6] = {0, 2, 4, 4, 6, 6};       // seats[1] = seats at table 1
+    vector<Reservation> res;
+    Bill bills[6];
+    bool ordered[6] = {};
 
-    Order(int table) {
-        tableNumber = table;
+    Bill getBill(int t) {                    // find the bill of table t
+        if (t < 1 || t > 5) throw runtime_error("Table does not exist!");
+        if (!ordered[t]) throw runtime_error("No bill for this table!");
+        return bills[t];
     }
-};
-
-//  RESTAURANT MANAGER
-
-class RestaurantManager {
-private:
-    vector<Table> tables;
-    vector<Reservation> reservations;
-    vector<Order> orders;
-
-public:
-
-    RestaurantManager() {
-        tables.push_back(Table(1, 2));
-        tables.push_back(Table(2, 4));
-        tables.push_back(Table(3, 4));
-        tables.push_back(Table(4, 6));
-        tables.push_back(Table(5, 6));
+    void reserve() {
+        int t = getInt("Table number: ");
+        if (t < 1 || t > 5) throw runtime_error("Table does not exist!");
+        string name; cout << "Customer name: "; cin >> ws; getline(cin, name);
+        int p = getInt("People: "), from = getInt("Start hour (0-23): "), to = getInt("End hour (1-24): ");
+        if (name == "" || p <= 0) throw invalid_argument("Invalid name or people!");
+        if (p > seats[t]) throw runtime_error("Not enough seats!");
+        if (from < 0 || to > 24 || from >= to) throw invalid_argument("Invalid time!");
+        for (Reservation r : res)            // is the table already booked then?
+            if (r.table == t && from < r.end && to > r.start) throw runtime_error("Table already reserved at this time!");
+        res.push_back({t, name, p, from, to});
+        cout << "Reserved!\n";
     }
-
-    // Reserve a table
-    void reserveTable(int tableNo, string name,
-                      int people, string start,
-                      string end) {
-
-        int startMinutes = convertTime(start);
-        int endMinutes = convertTime(end);
-
-        bool found = false;
-
-        for (const Table& table : tables) {
-            if (table.tableNumber == tableNo) {
-                found = true;
-
-                if (people > table.capacity)
-                    throw runtime_error("Table capacity exceeded!");
-
-                break;
-            }
-        }
-
-        if (!found)
-            throw runtime_error("Table does not exist!");
-
-        // Check overlapping reservations
-        for (const Reservation& r : reservations) {
-
-            if (r.tableNumber == tableNo &&
-                startMinutes < r.endTime &&
-                endMinutes > r.startTime) {
-
-                throw runtime_error(
-                    "Table already reserved for this time!"
-                );
-            }
-        }
-
-        reservations.push_back(
-            Reservation(tableNo, name, people,
-                        startMinutes, endMinutes)
-        );
-
-        cout << "\nReservation successful!\n";
+    void show() {
+        if (res.empty()) cout << "No reservations.\n";
+        for (Reservation r : res)
+            cout << "Table " << r.table << " | " << r.name << " | " << r.people << " people | " << r.start << ":00-" << r.end << ":00\n";
     }
-
-    // Display reservations
-    void displayReservations() const {
-        cout << "\n------- RESERVATIONS -------\n";
-
-        cout << left << setw(12) << "Table"
-             << setw(20) << "Customer"
-             << setw(12) << "People" << endl;
-
-        for (const Reservation& r : reservations) {
-            r.display();
-        }
-
-        if (reservations.empty())
-            cout << "No reservations found.\n";
-    }
-
-    // Add food items to an order
-    void addOrder(int tableNo) {
-
+    void order() {
+        int t = getInt("Table number: ");
         bool reserved = false;
-
-        for (const Reservation& r : reservations) {
-            if (r.tableNumber == tableNo) {
-                reserved = true;
-                break;
-            }
-        }
-
-        if (!reserved)
-            throw runtime_error("No reservation found for this table!");
-
-        for (Order& order : orders) {
-            if (order.tableNumber == tableNo) {
-                throw runtime_error("Order already exists for this table!");
-            }
-        }
-
-        orders.push_back(Order(tableNo));
-
-        Bill* current = &orders.back().bill;
-
-        int count;
-        cout << "Enter number of food items: ";
-        cin >> count;
-
-        if (count <= 0) {
-            orders.pop_back();
-            throw invalid_argument("Invalid number of items!");
-        }
-
-        for (int i = 0; i < count; i++) {
-            string item;
-            double price;
-
-            cout << "Enter item name: ";
-            cin >> ws;
-            getline(cin, item);
-
-            cout << "Enter price: ";
-            cin >> price;
-
-            current = current->addItem(item, price);
-        }
-
-        cout << "\nOrder added successfully!\n";
+        for (Reservation r : res) if (r.table == t) reserved = true;
+        if (!reserved) throw runtime_error("No reservation for this table!");
+        if (ordered[t]) throw runtime_error("Order already exists!");
+        int n = getInt("How many items? ");
+        if (n <= 0) throw invalid_argument("Items must be more than 0!");
+        Bill b;                              // saved only if all items are fine
+        while (n--) { string name; cout << "Item name: "; cin >> ws; getline(cin, name); b.addItem(name, getNum("Price: ")); }
+        bills[t] = b; ordered[t] = true;
+        cout << "Order added!\n";
     }
-
-    // Display bill
-    void displayBill(int tableNo) const {
-        for (const Order& order : orders) {
-            if (order.tableNumber == tableNo) {
-                order.bill.display();
-                return;
-            }
-        }
-
-        throw runtime_error("No bill found for this table!");
+    void showBill() { getBill(getInt("Table number: ")).show(); }
+    void split() {
+        Bill b = getBill(getInt("Table number: "));
+        cout << "Each pays: Rs. " << (b / getInt("Split between how many? ")).total() << endl;
     }
-
-    // Split bill
-    void splitBill(int tableNo, int diners) const {
-        for (const Order& order : orders) {
-            if (order.tableNumber == tableNo) {
-                Bill individual = order.bill / diners;
-
-                cout << "\nEach person has to pay: Rs. "
-                     << fixed << setprecision(2)
-                     << individual.getTotal() << endl;
-
-                return;
-            }
-        }
-
-        throw runtime_error("No bill found!");
-    }
-
-    // Merge two bills
-    void mergeBills(int table1, int table2) const {
-        const Bill* first = nullptr;
-        const Bill* second = nullptr;
-
-        for (const Order& order : orders) {
-            if (order.tableNumber == table1)
-                first = &order.bill;
-
-            if (order.tableNumber == table2)
-                second = &order.bill;
-        }
-
-        if (first == nullptr || second == nullptr)
-            throw runtime_error("One or both bills not found!");
-
-        Bill combined = *first + *second;
-
-        cout << "\n------- COMBINED BILL -------\n";
-        combined.display();
+    void merge() {
+        int a = getInt("First table: "), b = getInt("Second table: ");
+        if (a == b) throw invalid_argument("Enter two different tables!");
+        (getBill(a) + getBill(b)).show();
     }
 };
-
-//  MAIN FUNCTION 
 
 int main() {
-
-    RestaurantManager restaurant;
-    int choice;
-
-    cout << fixed << setprecision(2);
-
-    while (true) {
-
-        cout << "\n================================\n";
-        cout << "   RESTAURANT MANAGEMENT SYSTEM\n";
-        cout << "================================\n";
-
-        cout << "1. Reserve a Table\n";
-        cout << "2. Add Food Order\n";
-        cout << "3. Display Reservations\n";
-        cout << "4. Generate Bill\n";
-        cout << "5. Split Bill\n";
-        cout << "6. Merge Bills\n";
-        cout << "7. Exit\n";
-
-        cout << "\nEnter your choice: ";
-
-        if (!(cin >> choice)) {
-            cin.clear();
-            cin.ignore(numeric_limits<streamsize>::max(), '\n');
-            cout << "Please enter a valid number!\n";
-            continue;
-        }
-
-        try {
-
-            if (choice == 1) {
-
-                int table, people;
-                string name, start, end;
-
-                cout << "Enter table number: ";
-                cin >> table;
-
-                cout << "Enter customer name: ";
-                cin >> ws;
-                getline(cin, name);
-
-                cout << "Enter number of people: ";
-                cin >> people;
-
-                cout << "Enter start time (HH:MM): ";
-                cin >> start;
-
-                cout << "Enter end time (HH:MM): ";
-                cin >> end;
-
-                restaurant.reserveTable(
-                    table, name, people, start, end
-                );
-            }
-
-            else if (choice == 2) {
-                int table;
-
-                cout << "Enter table number: ";
-                cin >> table;
-
-                restaurant.addOrder(table);
-            }
-
-            else if (choice == 3) {
-                restaurant.displayReservations();
-            }
-
-            else if (choice == 4) {
-                int table;
-
-                cout << "Enter table number: ";
-                cin >> table;
-
-                restaurant.displayBill(table);
-            }
-
-            else if (choice == 5) {
-                int table, diners;
-
-                cout << "Enter table number: ";
-                cin >> table;
-
-                cout << "Enter number of diners: ";
-                cin >> diners;
-
-                restaurant.splitBill(table, diners);
-            }
-
-            else if (choice == 6) {
-                int table1, table2;
-
-                cout << "Enter first table number: ";
-                cin >> table1;
-
-                cout << "Enter second table number: ";
-                cin >> table2;
-
-                restaurant.mergeBills(table1, table2);
-            }
-
-            else if (choice == 7) {
-                cout << "Thank you for visiting!\n";
-                break;
-            }
-
-            else {
-                cout << "Invalid choice!\n";
-            }
-
-        }
-        catch (const exception& e) {
-            cout << "\nError: " << e.what() << endl;
-        }
+    Restaurant r; int c = 0;
+    while (c != 7) {
+        cout << "\n1.Reserve 2.Order 3.Reservations 4.Bill 5.Split 6.Merge 7.Exit\n";
+        c = getInt("Choice: ");
+        try {                                // try... and if "throw" happens, catch it
+            if (c == 1) r.reserve();
+            else if (c == 2) r.order();
+            else if (c == 3) r.show();
+            else if (c == 4) r.showBill();
+            else if (c == 5) r.split();
+            else if (c == 6) r.merge();
+            else if (c != 7) cout << "Wrong choice!\n";
+        } catch (exception& e) { cout << "Error: " << e.what() << endl; }
     }
-
-    return 0;
-}
